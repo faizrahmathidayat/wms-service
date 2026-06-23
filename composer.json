@@ -15,7 +15,7 @@
         "darkaonline/l5-swagger": "8.6.*",
         "doctrine/dbal": "^3.10",
         "fruitcake/laravel-cors": "^2.0",
-        "goldenmom/middleware": "dev-staging",
+        "goldenmom/middleware": "dev-master",
         "guzzlehttp/guzzle": "^7.0.1",
         "laravel/framework": "^8.75",
         "laravel/tinker": "^2.5",
