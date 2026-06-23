@@ -1,64 +1,219 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400"></a></p>
+# WMS Service
 
-<p align="center">
-<a href="https://travis-ci.org/laravel/framework"><img src="https://travis-ci.org/laravel/framework.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Warehouse Management System service untuk ekosistem GoldenMom. Menangani inbound & QC, sorting, handover, OFF (Order Feasibility & Fulfillment) assessment, dan integrasi webhook dari OMS dan Accurate.
 
-## About Laravel
+## Requirements
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+- PHP `^7.3|^8.0`
+- Laravel `^8.75`
+- MySQL
+- Redis
+- Laravel Queue (driver: Redis)
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Instalasi
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+```bash
+cp .env.example .env
+composer install
+php artisan key:generate
+php artisan migrate
+php artisan serve --port=8001
+```
 
-## Learning Laravel
+## Konfigurasi `.env`
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+```env
+APP_NAME=WMS-Service
+APP_URL=http://localhost:8001
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains over 1500 video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=wms_db
+DB_USERNAME=root
+DB_PASSWORD=
 
-## Laravel Sponsors
+QUEUE_CONNECTION=redis
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the Laravel [Patreon page](https://patreon.com/taylorotwell).
+REDIS_HOST=127.0.0.1
+REDIS_PASSWORD=null
+REDIS_PORT=6379
+REDIS_CLIENT=predis
 
-### Premium Partners
+JWT_SECRET=        # sama dengan IAM Service
 
-- **[Vehikl](https://vehikl.com/)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Cubet Techno Labs](https://cubettech.com)**
-- **[Cyber-Duck](https://cyber-duck.co.uk)**
-- **[Many](https://www.many.co.uk)**
-- **[Webdock, Fast VPS Hosting](https://www.webdock.io/en)**
-- **[DevSquad](https://devsquad.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel/)**
-- **[OP.GG](https://op.gg)**
-- **[WebReinvent](https://webreinvent.com/?utm_source=laravel&utm_medium=github&utm_campaign=patreon-sponsors)**
-- **[Lendio](https://lendio.com)**
+# OMS webhook — diamankan HMAC-SHA256
+WMS_WEBHOOK_OMS_SECRET=
 
-## Contributing
+# Accurate webhook — IP whitelist (kosong = semua IP diizinkan, development only)
+WMS_WEBHOOK_ACCURATE_ALLOWED_IPS=
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+# OMS API base URL & secret untuk outgoing request
+OMS_BASE_URL=
+OMS_SECRET=
+```
 
-## Code of Conduct
+> `JWT_SECRET` harus sama dengan IAM Service.
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+---
 
-## Security Vulnerabilities
+## Menjalankan Queue Worker
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+WMS menggunakan Laravel Queue untuk memproses webhook secara async:
 
-## License
+```bash
+php artisan queue:work redis --queue=webhooks,default
+```
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+---
+
+## API Endpoints
+
+Base URL: `http://localhost:8001/api`
+
+Semua endpoint (kecuali webhook) memerlukan header:
+```
+Authorization: Bearer <token>
+```
+
+---
+
+### Utility
+
+| Method | Endpoint | Deskripsi |
+|--------|----------|-----------|
+| `GET` | `/me` | Data user dari JWT |
+| `GET` | `/menus` | Daftar menu sesuai role |
+| `GET` | `/warehouses` | Daftar warehouse |
+
+---
+
+### Master Data (admin)
+
+Prefix: `/master` — middleware: `permissions:wms,admin`
+
+| Method | Endpoint | Deskripsi |
+|--------|----------|-----------|
+| `GET/POST/PUT/DELETE` | `/master/zones` | CRUD zone gudang |
+| `GET/POST/PUT/DELETE` | `/master/locations` | CRUD lokasi rak |
+| `GET` | `/master/suppliers` | Daftar supplier |
+| `GET` | `/master/qc-parameters` | Daftar QC parameter per produk |
+| `GET` | `/master/qc-parameters/{product_id}` | Detail QC parameter |
+| `PUT` | `/master/qc-parameters/{product_id}` | Update QC parameter |
+
+---
+
+### Overview
+
+Prefix: `/overview` — middleware: `permissions:wms,operations,overview`
+
+| Method | Endpoint | Deskripsi |
+|--------|----------|-----------|
+| `GET` | `/overview/supplier-scorecard` | Scorecard supplier |
+| `GET` | `/overview/production-flow` | Alur produksi |
+
+---
+
+### Daily Capacity Input
+
+Middleware: `permissions:wms,operations,order-feasibility`
+
+| Method | Endpoint | Deskripsi |
+|--------|----------|-----------|
+| `GET`  | `/daily-capacity-inputs` | Daftar input kapasitas SDM & driver |
+| `POST` | `/daily-capacity-inputs` | Submit kapasitas (sebelum 07:00) |
+
+---
+
+### OFF Assessment (Order Feasibility & Fulfillment)
+
+Prefix: `/off` — middleware: `permissions:wms,operations,order-feasibility`
+
+| Method | Endpoint | Deskripsi |
+|--------|----------|-----------|
+| `GET`  | `/off/sales-orders` | Daftar SO dari OMS (pass-through) |
+| `GET`  | `/off/group-customers` | Daftar group customer dari OMS |
+| `GET`  | `/off/mitra-types` | Daftar jenis mitra dari OMS |
+| `GET`  | `/off/assessments` | Daftar OFF assessment |
+| `POST` | `/off/assessments` | Buat assessment baru (trigger kalkulasi FIFO) |
+| `GET`  | `/off/assessments/{id}` | Detail assessment + work orders |
+| `POST` | `/off/assessments/{id}/approve` | Approve assessment |
+| `POST` | `/off/assessments/{id}/override` | Override assessment (paksa approve) |
+| `DELETE` | `/off/assessments/{id}/estimasi/{woId}` | Hapus estimasi WO |
+
+Kalkulasi feasibility dijalankan async via `OFFFeasibilityCalcJob` (Laravel Queue). Status assessment: `calculating` → `calculated` → `approved` / `overridden`.
+
+---
+
+### Inbound & QC
+
+Prefix: `/receiving`
+
+| Method | Endpoint | Auth |
+|--------|----------|------|
+| `GET` | `/receiving/dashboard` | `permissions:wms,operations,overview` |
+| `GET` | `/receiving/sessions` | `permissions:wms,operations,inbound-qc` |
+| `GET` | `/receiving/sessions/{id}` | `permissions:wms,operations,inbound-qc` |
+| `GET` | `/receiving/sessions/{id}/print-label` | `permissions:wms,operations,inbound-qc` |
+| `POST` | `/receiving/qc-checks` | `permissions:wms,operations,inbound-qc` |
+| `POST` | `/receiving/sessions/submit-qc/{id}` | `permissions:wms,operations,inbound-qc` |
+| `POST` | `/receiving/sessions/{id}/confirm` | `permissions:wms,operations,inbound-qc` |
+| `POST` | `/receiving/sessions/{id}/putaway` | `permissions:wms,operations,inbound-qc` |
+| `POST` | `/receiving/locations/open` | `permissions:wms,operations,inbound-qc` |
+| `POST` | `/receiving/sessions/{id}/override` | `permissions:wms,operations,inbound-qc,can_approve` |
+
+---
+
+### Mobile Apps (operator)
+
+Middleware: `user_type:apps`
+
+| Method | Endpoint | Deskripsi |
+|--------|----------|-----------|
+| `GET`  | `/sort-records/pending` | Antrian BS sorting |
+| `POST` | `/sort-records` | Submit hasil sorting |
+| `POST` | `/scanner/resolve` | Resolve scan barcode |
+| `POST` | `/scanner/confirm` | Konfirmasi scan |
+| `GET`  | `/handovers` | Daftar handover |
+| `POST` | `/handovers` | Buat handover baru |
+| `GET`  | `/handovers/{id}` | Detail handover |
+| `PUT`  | `/handovers/{id}/confirm` | Konfirmasi handover |
+| `PUT`  | `/handovers/{id}/dispute` | Dispute handover |
+
+---
+
+### Webhooks (tanpa JWT)
+
+Diamankan masing-masing dengan mekanisme berbeda. Didaftarkan di `RouteServiceProvider` dengan throttle 300/menit.
+
+| Method | Endpoint | Keamanan | Deskripsi |
+|--------|----------|----------|-----------|
+| `POST` | `/webhooks/oms` | HMAC-SHA256 (`X-Webhook-Signature`) | Terima event dari OMS, diproses async |
+| `POST` | `/webhooks/accurate` | IP whitelist | Terima event dari Accurate ERP, diproses async |
+| `GET`  | `/webhooks/wms/sales-orders/list-sales-order` | HMAC-SHA256 | Dipanggil oleh OMS untuk list SO |
+| `GET`  | `/webhooks/wms/sales-orders/detail-sales-order/{code}` | HMAC-SHA256 | Detail SO |
+| `PATCH`| `/webhooks/wms/sales-orders/update-status-off/{code}` | HMAC-SHA256 | Update status OFF ke OMS |
+| `GET`  | `/webhooks/wms/group-customers` | HMAC-SHA256 | List group customer |
+| `GET`  | `/webhooks/wms/mitra-types` | HMAC-SHA256 | List jenis mitra |
+
+---
+
+## Jobs (Queue)
+
+| Job | Queue | Deskripsi |
+|-----|-------|-----------|
+| `OFFFeasibilityCalcJob` | `default` | Kalkulasi FIFO feasibility per assessment |
+| `ProcessOmsWebhookJob` | `webhooks` | Proses event dari OMS |
+| `ProcessAccurateWebhookJob` | `webhooks` | Proses event dari Accurate |
+| `BatchAgeDecrementJob` | `default` | Scheduled: decrement umur batch harian |
+| `SendBsWasteToAccurateJob` | `default` | Kirim data waste BS ke Accurate |
+
+---
+
+## Swagger / API Docs
+
+```bash
+php artisan l5-swagger:generate
+```
+
+Akses di: `http://localhost:8001/api/documentation`
