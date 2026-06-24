@@ -51,7 +51,7 @@ class HandoverService
 
         return [
             'counts' => $counts,
-            'items'  => $type ? $query->paginate($perPage) : [],
+            'items'  => $type ? $query->simplePaginate($perPage) : [],
         ];
     }
 

@@ -4,7 +4,7 @@ namespace App\Jobs;
 
 use App\Models\Batch;
 use App\Models\OffAssessment;
-use App\Models\OffSoResult;
+use App\Models\ProductConversion;
 use App\Models\WorkOrder;
 use App\Models\WorkOrderBatchPick;
 use App\Models\WorkOrderDetail;
@@ -13,6 +13,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -46,9 +47,11 @@ class OFFFeasibilityCalcJob implements ShouldQueue
         $capacityLimit = $assessment->staff_present * 10000;
         $manpowerLimit = $assessment->staff_present * 10000;
 
-        DB::transaction(function () use ($assessment, $workOrders, $capacityLimit, $manpowerLimit) {
-            // Restore qty_available dari picks lama, lalu hapus semua (untuk re-kalkulasi).
-            // Jika ini kalkulasi pertama: tidak ada picks lama, tidak ada yang di-restore.
+        // Pre-load semua konversi FG→RM untuk produk yang ada di WO ini.
+        // Key: fg_product_id (int). Value: ProductConversion (dengan rmProduct eager-loaded).
+        $conversions = $this->loadConversions($workOrders);
+
+        DB::transaction(function () use ($assessment, $workOrders, $capacityLimit, $manpowerLimit, $conversions) {
             $this->restoreAndClearPicks($assessment->id);
 
             $cumulativeCapacity = 0;
@@ -62,29 +65,48 @@ class OFFFeasibilityCalcJob implements ShouldQueue
                 $manpowerOk = true;
                 $fleetOk    = true; // PENDING: business rule not finalized
 
-                $woTotalQty = 0;
+                // Akumulasi kebutuhan RM dalam satuan butir untuk capacity_ok.
+                // Hanya produk RM unit 'butir' yang dihitung (produk curah/KG tidak melalui packing line).
+                $woTotalQtyRm = 0;
 
                 foreach ($wo->workOrderDetails->sortBy('sequence') as $detail) {
-                    $qtyNeeded    = $detail->qty_target;
-                    $qtyAllocated = $this->runFifo($detail);
+                    $conversion = $conversions[$detail->product_id] ?? null;
 
-                    if ($qtyAllocated < $qtyNeeded) {
+                    if (!$conversion) {
+                        Log::warning('OFFFeasibilityCalcJob: no product_conversion found', [
+                            'product_id'    => $detail->product_id,
+                            'wo_detail_id'  => $detail->id,
+                            'assessment_id' => $this->assessmentId,
+                        ]);
+                        $stockOk = false;
+                        continue;
+                    }
+
+                    // qty_target = FG units (PACK, KG, dll)
+                    // qty_needed_rm = satuan RM (butir, kg, dll sesuai RM unit)
+                    $qtyNeededRm    = (int) ceil($detail->qty_target * $conversion->conversion_factor);
+                    $qtyAllocatedRm = $this->runFifo($detail, $conversion->rm_product_id, $qtyNeededRm);
+
+                    if ($qtyAllocatedRm < $qtyNeededRm) {
                         $stockOk = false;
                     }
 
-                    $woTotalQty += $qtyAllocated;
+                    // Kapasitas SDM dihitung hanya untuk RM unit 'butir' — packing line per butir telur.
+                    if ($conversion->rmProduct && $conversion->rmProduct->unit === 'butir') {
+                        $woTotalQtyRm += $qtyNeededRm;
+                    }
                 }
 
-                if (($cumulativeCapacity + $woTotalQty) > $capacityLimit) {
+                if (($cumulativeCapacity + $woTotalQtyRm) > $capacityLimit) {
                     $capacityOk = false;
                 } else {
-                    $cumulativeCapacity += $woTotalQty;
+                    $cumulativeCapacity += $woTotalQtyRm;
                 }
 
-                if (($cumulativeManpower + $woTotalQty) > $manpowerLimit) {
+                if (($cumulativeManpower + $woTotalQtyRm) > $manpowerLimit) {
                     $manpowerOk = false;
                 } else {
-                    $cumulativeManpower += $woTotalQty;
+                    $cumulativeManpower += $woTotalQtyRm;
                 }
 
                 $feasibilityStatus = $this->computeFeasibility($stockOk, $capacityOk, $manpowerOk, $fleetOk);
@@ -107,9 +129,27 @@ class OFFFeasibilityCalcJob implements ShouldQueue
     }
 
     /**
+     * Pre-load semua ProductConversion untuk product_id yang muncul di WO details.
+     * Dikerjakan di luar transaction agar tidak menahan koneksi saat query lookup.
+     *
+     * @return array<int, ProductConversion>  key = fg_product_id
+     */
+    private function loadConversions(Collection $workOrders): array
+    {
+        $productIds = $workOrders->flatMap(function ($wo) {
+            return $wo->workOrderDetails->pluck('product_id');
+        })->unique()->values()->all();
+
+        return ProductConversion::with('rmProduct')
+            ->whereIn('fg_product_id', $productIds)
+            ->get()
+            ->keyBy('fg_product_id')
+            ->all();
+    }
+
+    /**
      * Sebelum re-kalkulasi: kembalikan qty_available ke batch masing-masing,
      * lalu hapus semua picks milik assessment ini.
-     * Jika kalkulasi pertama (tidak ada picks lama), method ini no-op.
      */
     private function restoreAndClearPicks(int $assessmentId): void
     {
@@ -133,18 +173,19 @@ class OFFFeasibilityCalcJob implements ShouldQueue
 
     /**
      * FIFO batch allocation untuk satu work_order_detail.
-     * Setiap batch yang dipakai langsung decrement qty_available,
-     * sehingga assessment lain yang run concurrent melihat stok terupdate.
-     * Returns total qty actually allocated.
+     *
+     * @param  WorkOrderDetail $detail
+     * @param  int             $rmProductId  products.id dari RM (hasil lookup product_conversions)
+     * @param  int             $qtyNeededRm  kebutuhan dalam satuan RM (butir/kg/dll)
+     * @return int             qty_allocated dalam satuan RM
      */
-    private function runFifo(WorkOrderDetail $detail): int
+    private function runFifo(WorkOrderDetail $detail, int $rmProductId, int $qtyNeededRm): int
     {
-        $qtyNeeded = $detail->qty_target;
-        $qtyLeft   = $qtyNeeded;
+        $qtyLeft = $qtyNeededRm;
 
-        // PRD/TDD: only HIJAU batches, FIFO by expiry_date.
+        // Hanya batch HIJAU, FIFO by expiry_date.
         // lockForUpdate() mencegah race condition concurrent OFF jobs.
-        $batches = Batch::where('product_id', $detail->product_id)
+        $batches = Batch::where('product_id', $rmProductId)
             ->where('zona_status', Batch::ZONA_HIJAU)
             ->where('qty_available', '>', 0)
             ->orderBy('expiry_date')
@@ -160,6 +201,7 @@ class OFFFeasibilityCalcJob implements ShouldQueue
             $take    = min($qtyLeft, $batch->qty_available);
             $qtyLeft -= $take;
 
+            // qty_allocated disimpan dalam satuan RM (butir/kg).
             WorkOrderBatchPick::create([
                 'work_order_detail_id' => $detail->id,
                 'batch_id'             => $batch->id,
@@ -169,11 +211,10 @@ class OFFFeasibilityCalcJob implements ShouldQueue
                 'is_reserved'          => true,
             ]);
 
-            // Kurangi qty_available segera — assessment lain akan membaca sisa yang akurat
             $batch->decrement('qty_available', $take);
         }
 
-        return $qtyNeeded - $qtyLeft;
+        return $qtyNeededRm - $qtyLeft;
     }
 
     /**
@@ -200,9 +241,6 @@ class OFFFeasibilityCalcJob implements ShouldQueue
             'error'         => $exception->getMessage(),
         ]);
 
-        // Reset ke DRAFT. qty_available tidak perlu di-restore di sini karena
-        // seluruh handle() berjalan dalam satu DB::transaction — jika job gagal
-        // di tengah jalan, transaction rollback otomatis mengembalikan semua perubahan.
         OffAssessment::where('id', $this->assessmentId)
             ->where('status', OffAssessment::STATUS_CALCULATING)
             ->update(['status' => OffAssessment::STATUS_DRAFT]);

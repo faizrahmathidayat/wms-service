@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\DailyCapacityInputController;
+use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\Off\OffAssessmentController;
 use App\Http\Controllers\OverviewController;
 use App\Http\Controllers\SupplierController;
@@ -69,6 +70,14 @@ Route::middleware(['jwt', 'jwt.blacklist'])->group(function () {
         Route::post('/assessments/{assessment}/approve',               [OffAssessmentController::class, 'approve']);
         Route::post('/assessments/{assessment}/override',              [OffAssessmentController::class, 'override']);
         Route::delete('/assessments/{assessment}/estimasi/{workOrder}', [OffAssessmentController::class, 'destroyEstimasi']);
+    });
+
+    // Inventory
+    Route::prefix('inventory')->middleware('permissions:wms,operations,overview')->group(function () {
+        Route::get('/heatmap',        [InventoryController::class, 'heatmap']);
+        Route::get('/batches',        [InventoryController::class, 'batches']);
+        Route::get('/filter-options', [InventoryController::class, 'filterOptions']);
+        Route::get('/bs-history',     [InventoryController::class, 'bsHistory']);
     });
 
     // Inbound & QC

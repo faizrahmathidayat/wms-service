@@ -49,7 +49,7 @@ class InboundQcService
             });
         }
 
-        return $query->paginate($pageSize)->toArray();
+        return $query->simplePaginate($pageSize)->toArray();
     }
 
     public function getSessionDetail(int $id): array
@@ -124,6 +124,7 @@ class InboundQcService
 
         $products = Product::with(['qcParameters'])
             ->where('is_active', 1)
+            ->where('product_type', 'RAW_MATERIAL')
             ->get(['id', 'code', 'name', 'color', 'notify_threshold_age']);
 
         $qcStandards = $products->map(function ($product) {
@@ -686,7 +687,6 @@ class InboundQcService
         $pageSize = (int) ($filters['pageSize'] ?? 20);
         $keywords = trim($filters['keywords'] ?? '');
         $result   = $this->accurate->getPurchaseOrderList($page, $pageSize, $keywords);
-
         $pag       = $result['pagination'] ?? [];
         $pageCount = (int) ($pag['pageCount'] ?? 1);
 
@@ -891,7 +891,7 @@ class InboundQcService
      */
     private function countScheduledPo(): int
     {
-        $totalAccurate = Cache::remember('accurate.po.terjadwal.count', 600, function () {
+        $totalAccurate = Cache::remember('accurate.po.terjadwal.count', 60, function () {
             $first      = $this->accurate->getPurchaseOrderList(1, 20);
             $pagination = $first['pagination'];
 

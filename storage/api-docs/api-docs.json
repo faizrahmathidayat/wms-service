@@ -793,6 +793,710 @@
                 ]
             }
         },
+        "/inventory/heatmap": {
+            "get": {
+                "tags": [
+                    "Inventory"
+                ],
+                "summary": "Egg Batch Age Heat Map",
+                "description": "Tiap cell = 1 batch. Posisi X = current_age (hari). Baris Y = produk. Intensitas warna = qty_available relatif terhadap max_qty produk tersebut.\\n\\nFilter zona via `zone_code` (RM, MESIN, FG, PACKING) atau kosong untuk semua.",
+                "operationId": "56eb9a5bd500e84b0699948f7bc7ae6c",
+                "parameters": [
+                    {
+                        "name": "warehouse_id",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "zone_code",
+                        "in": "query",
+                        "description": "Filter zona: RM | MESIN | FG | PACKING",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/SuccessResponse"
+                                        },
+                                        {
+                                            "properties": {
+                                                "data": {
+                                                    "properties": {
+                                                        "stats": {
+                                                            "properties": {
+                                                                "total_qty": {
+                                                                    "type": "integer",
+                                                                    "example": 99800
+                                                                },
+                                                                "akurasi_pct": {
+                                                                    "description": "qty_available / qty_received × 100",
+                                                                    "type": "number",
+                                                                    "example": 99.2
+                                                                },
+                                                                "updated_at": {
+                                                                    "type": "string",
+                                                                    "example": "08:45"
+                                                                }
+                                                            },
+                                                            "type": "object"
+                                                        },
+                                                        "critical_alerts": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "properties": {
+                                                                    "batch_id": {
+                                                                        "type": "integer",
+                                                                        "example": 5
+                                                                    },
+                                                                    "batch_code": {
+                                                                        "type": "string",
+                                                                        "example": "NEG-0517-A"
+                                                                    },
+                                                                    "product_name": {
+                                                                        "type": "string",
+                                                                        "example": "Telur Negeri Kuning (Btr)"
+                                                                    },
+                                                                    "qty_available": {
+                                                                        "type": "integer",
+                                                                        "example": 4200
+                                                                    },
+                                                                    "location_code": {
+                                                                        "type": "string",
+                                                                        "example": "RM-A-05",
+                                                                        "nullable": true
+                                                                    }
+                                                                },
+                                                                "type": "object"
+                                                            }
+                                                        },
+                                                        "zones": {
+                                                            "description": "Daftar zona tersedia untuk tab filter",
+                                                            "type": "array",
+                                                            "items": {
+                                                                "properties": {
+                                                                    "code": {
+                                                                        "type": "string",
+                                                                        "example": "RM"
+                                                                    },
+                                                                    "name": {
+                                                                        "type": "string",
+                                                                        "example": "Gudang RM"
+                                                                    }
+                                                                },
+                                                                "type": "object"
+                                                            }
+                                                        },
+                                                        "heatmap": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "properties": {
+                                                                    "product_id": {
+                                                                        "type": "integer",
+                                                                        "example": 3
+                                                                    },
+                                                                    "product_name": {
+                                                                        "type": "string",
+                                                                        "example": "Telur Negeri Kuning (Btr)"
+                                                                    },
+                                                                    "product_color": {
+                                                                        "type": "string",
+                                                                        "example": "#D4A017",
+                                                                        "nullable": true
+                                                                    },
+                                                                    "max_qty": {
+                                                                        "description": "Qty tertinggi di antara batch produk ini — untuk skala intensitas",
+                                                                        "type": "integer",
+                                                                        "example": 12600
+                                                                    },
+                                                                    "batches": {
+                                                                        "type": "array",
+                                                                        "items": {
+                                                                            "properties": {
+                                                                                "batch_id": {
+                                                                                    "type": "integer",
+                                                                                    "example": 5
+                                                                                },
+                                                                                "batch_code": {
+                                                                                    "type": "string",
+                                                                                    "example": "NEG-0513-A"
+                                                                                },
+                                                                                "current_age": {
+                                                                                    "type": "integer",
+                                                                                    "example": 19
+                                                                                },
+                                                                                "qty_available": {
+                                                                                    "type": "integer",
+                                                                                    "example": 12600
+                                                                                },
+                                                                                "zona_status": {
+                                                                                    "type": "string",
+                                                                                    "example": "HIJAU"
+                                                                                },
+                                                                                "location_code": {
+                                                                                    "type": "string",
+                                                                                    "example": "RM-A-02",
+                                                                                    "nullable": true
+                                                                                },
+                                                                                "location_id": {
+                                                                                    "type": "integer",
+                                                                                    "example": 2,
+                                                                                    "nullable": true
+                                                                                }
+                                                                            },
+                                                                            "type": "object"
+                                                                        }
+                                                                    }
+                                                                },
+                                                                "type": "object"
+                                                            }
+                                                        }
+                                                    },
+                                                    "type": "object"
+                                                }
+                                            },
+                                            "type": "object"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/inventory/batches": {
+            "get": {
+                "tags": [
+                    "Inventory"
+                ],
+                "summary": "List semua batch aktif (Semua Batch tab)",
+                "description": "Menampilkan batch dengan status AVAILABLE/IN_PROCESS. Kolom USIA = current_age / notify_threshold_age. Warna USIA = zona_status (HIJAU/KUNING/MERAH).",
+                "operationId": "7ed4290ed80d6b35b7db3d1f1d2a1214",
+                "parameters": [
+                    {
+                        "name": "warehouse_id",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "product_id",
+                        "in": "query",
+                        "description": "Filter produk (NAMA BARANG dropdown)",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "zona_status",
+                        "in": "query",
+                        "description": "HIJAU | KUNING | MERAH",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "HIJAU",
+                                "KUNING",
+                                "MERAH"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "arrived_at",
+                        "in": "query",
+                        "description": "Filter TGL TIBA (YYYY-MM-DD)",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "location_id",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "search",
+                        "in": "query",
+                        "description": "Batch code atau nama supplier",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 1
+                        }
+                    },
+                    {
+                        "name": "per_page",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 10
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/SuccessResponse"
+                                        },
+                                        {
+                                            "properties": {
+                                                "data": {
+                                                    "properties": {
+                                                        "data": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "properties": {
+                                                                    "id": {
+                                                                        "type": "integer",
+                                                                        "example": 5
+                                                                    },
+                                                                    "batch_code": {
+                                                                        "type": "string",
+                                                                        "example": "NEG-0510-A"
+                                                                    },
+                                                                    "product_id": {
+                                                                        "type": "integer",
+                                                                        "example": 3
+                                                                    },
+                                                                    "product_name": {
+                                                                        "type": "string",
+                                                                        "example": "Telur Negeri Kuning (Btr)"
+                                                                    },
+                                                                    "product_color": {
+                                                                        "type": "string",
+                                                                        "example": "#D4A017",
+                                                                        "nullable": true
+                                                                    },
+                                                                    "arrived_at": {
+                                                                        "type": "string",
+                                                                        "example": "05-10"
+                                                                    },
+                                                                    "current_age": {
+                                                                        "type": "integer",
+                                                                        "example": 22
+                                                                    },
+                                                                    "notify_threshold_age": {
+                                                                        "type": "integer",
+                                                                        "example": 9,
+                                                                        "nullable": true
+                                                                    },
+                                                                    "zona_status": {
+                                                                        "type": "string",
+                                                                        "example": "HIJAU"
+                                                                    },
+                                                                    "qty_available": {
+                                                                        "type": "integer",
+                                                                        "example": 8400
+                                                                    },
+                                                                    "location_code": {
+                                                                        "type": "string",
+                                                                        "example": "RM-A-01",
+                                                                        "nullable": true
+                                                                    },
+                                                                    "location_id": {
+                                                                        "type": "integer",
+                                                                        "example": 1,
+                                                                        "nullable": true
+                                                                    }
+                                                                },
+                                                                "type": "object"
+                                                            }
+                                                        }
+                                                    },
+                                                    "type": "object"
+                                                }
+                                            },
+                                            "type": "object"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/inventory/filter-options": {
+            "get": {
+                "tags": [
+                    "Inventory"
+                ],
+                "summary": "Dropdown options untuk filter inventory (produk + lokasi)",
+                "description": "Mengembalikan daftar produk RAW_MATERIAL aktif dan lokasi yang tersedia untuk dropdown filter.",
+                "operationId": "ab0b7a5d2a0921d2d614dd0e53cfbed6",
+                "parameters": [
+                    {
+                        "name": "warehouse_id",
+                        "in": "query",
+                        "description": "Filter lokasi per gudang",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/SuccessResponse"
+                                        },
+                                        {
+                                            "properties": {
+                                                "data": {
+                                                    "properties": {
+                                                        "products": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "properties": {
+                                                                    "id": {
+                                                                        "type": "integer",
+                                                                        "example": 3
+                                                                    },
+                                                                    "name": {
+                                                                        "type": "string",
+                                                                        "example": "Telur Negeri Kuning (Btr)"
+                                                                    },
+                                                                    "color": {
+                                                                        "type": "string",
+                                                                        "example": "#D4A017",
+                                                                        "nullable": true
+                                                                    }
+                                                                },
+                                                                "type": "object"
+                                                            }
+                                                        },
+                                                        "locations": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "properties": {
+                                                                    "id": {
+                                                                        "type": "integer",
+                                                                        "example": 1
+                                                                    },
+                                                                    "code": {
+                                                                        "type": "string",
+                                                                        "example": "RM-A-01"
+                                                                    }
+                                                                },
+                                                                "type": "object"
+                                                            }
+                                                        }
+                                                    },
+                                                    "type": "object"
+                                                }
+                                            },
+                                            "type": "object"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/inventory/bs-history": {
+            "get": {
+                "tags": [
+                    "Inventory"
+                ],
+                "summary": "History transfer BS — riwayat per jenis BS per batch",
+                "description": "Setiap baris = 1 jenis BS dari 1 batch. Source: inventory_bs di-unpivot per jenis (qty > 0).\\n\\nBusiness rule TUJUAN:\\n- Retak Halus / Abnormal → Mutasi GOMO\\n- Retak Parah / Bolong → Pemusnahan\\n\\nSTATUS: sort_record_id NULL = Menunggu, terisi = Terkonfirmasi.",
+                "operationId": "b938abb6fda1626f22890c1e82fb3486",
+                "parameters": [
+                    {
+                        "name": "warehouse_id",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "product_id",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "jenis_bs",
+                        "in": "query",
+                        "description": "bolong | retak_halus | retak_parah | abnormal",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "tujuan",
+                        "in": "query",
+                        "description": "Mutasi GOMO | Pemusnahan",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "description": "Menunggu | Terkonfirmasi",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "Menunggu",
+                                "Terkonfirmasi"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "date_from",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "date_to",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 1
+                        }
+                    },
+                    {
+                        "name": "per_page",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 10
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/SuccessResponse"
+                                        },
+                                        {
+                                            "properties": {
+                                                "data": {
+                                                    "properties": {
+                                                        "total": {
+                                                            "type": "integer",
+                                                            "example": 12
+                                                        },
+                                                        "per_page": {
+                                                            "type": "integer",
+                                                            "example": 10
+                                                        },
+                                                        "current_page": {
+                                                            "type": "integer",
+                                                            "example": 1
+                                                        },
+                                                        "last_page": {
+                                                            "type": "integer",
+                                                            "example": 2
+                                                        },
+                                                        "data": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "properties": {
+                                                                    "inventory_bs_id": {
+                                                                        "type": "integer",
+                                                                        "example": 5
+                                                                    },
+                                                                    "tanggal": {
+                                                                        "type": "string",
+                                                                        "example": "05-17"
+                                                                    },
+                                                                    "batch_id": {
+                                                                        "type": "integer",
+                                                                        "example": 3
+                                                                    },
+                                                                    "batch_code": {
+                                                                        "type": "string",
+                                                                        "example": "NEG-0510-A"
+                                                                    },
+                                                                    "product_id": {
+                                                                        "type": "integer",
+                                                                        "example": 3
+                                                                    },
+                                                                    "product_name": {
+                                                                        "type": "string",
+                                                                        "example": "Telur Negeri Kuning (Btr)"
+                                                                    },
+                                                                    "product_color": {
+                                                                        "type": "string",
+                                                                        "example": "#D4A017",
+                                                                        "nullable": true
+                                                                    },
+                                                                    "jenis_bs": {
+                                                                        "type": "string",
+                                                                        "example": "retak_halus"
+                                                                    },
+                                                                    "jenis_bs_label": {
+                                                                        "type": "string",
+                                                                        "example": "Retak Halus"
+                                                                    },
+                                                                    "qty": {
+                                                                        "type": "integer",
+                                                                        "example": 480
+                                                                    },
+                                                                    "tujuan": {
+                                                                        "type": "string",
+                                                                        "example": "Mutasi GOMO"
+                                                                    },
+                                                                    "pic": {
+                                                                        "type": "string",
+                                                                        "example": "Budi Santoso",
+                                                                        "nullable": true
+                                                                    },
+                                                                    "status": {
+                                                                        "type": "string",
+                                                                        "example": "Terkonfirmasi"
+                                                                    }
+                                                                },
+                                                                "type": "object"
+                                                            }
+                                                        }
+                                                    },
+                                                    "type": "object"
+                                                }
+                                            },
+                                            "type": "object"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/master/locations": {
             "get": {
                 "tags": [
@@ -5995,6 +6699,10 @@
         {
             "name": "Daily Capacity Input",
             "description": "Daily Capacity Input"
+        },
+        {
+            "name": "Inventory",
+            "description": "Inventory"
         },
         {
             "name": "Master — Location",
